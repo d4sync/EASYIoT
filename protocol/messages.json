@@ -1,0 +1,57 @@
+{
+  "proto_ver": 1,
+  "air": {
+    "header_len": 12,
+    "tag_len": 16,
+    "max_frame": 250,
+    "max_body": 222,
+    "flags": {"ENC": 1, "ACK_REQ": 2},
+    "dir": {"GW_TO_NODE": 1, "NODE_TO_GW": 2},
+    "hkdf_info": "easyiot-v1-node-key",
+    "types": {
+      "ANNOUNCE": 1,
+      "PAIR_OFFER": 2,
+      "PAIR_CONFIRM": 3,
+      "PAIR_DONE": 4,
+      "HELLO": 16,
+      "HELLO_ACK": 17,
+      "POLL": 32,
+      "DATA": 33,
+      "DATA_ACK": 34,
+      "CMD": 48,
+      "CMD_RESULT": 49,
+      "CFG_BEGIN": 64,
+      "CFG_CHUNK": 65,
+      "CFG_COMMIT": 66,
+      "CFG_ACK": 67,
+      "CH_SWITCH": 80,
+      "IDENTIFY": 96,
+      "REBOOT": 97,
+      "UNPAIR": 98,
+      "ACK": 127
+    },
+    "plaintext_types": ["ANNOUNCE", "PAIR_OFFER"],
+    "cfg_errors": {
+      "OK": 0, "CRC": 1, "DECODE": 2, "PIN_FORBIDDEN": 3, "PIN_DUP": 4,
+      "NO_RESOURCE": 5, "BAD_PARAM": 6, "BAD_TYPE": 7, "TOO_LARGE": 8, "SEQUENCE": 9
+    },
+    "record_kinds": {"SAMPLE": 0, "EVENT": 1}
+  },
+  "serial": {
+    "max_frame": 300,
+    "types": {
+      "HOST_HELLO": 1,
+      "TX": 2,
+      "SET_CHANNEL": 4,
+      "PING": 5,
+      "REBOOT": 7,
+      "BRIDGE_INFO": 129,
+      "TX_RESULT": 130,
+      "RX": 131,
+      "ACK": 132,
+      "PONG": 133,
+      "LOG": 134
+    },
+    "tx_status": {"OK": 0, "NO_ACK": 1, "QUEUE_FULL": 2, "ERROR": 3, "TOO_LONG": 4}
+  }
+}

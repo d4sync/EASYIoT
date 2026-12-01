@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EASYIoT</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">EASYIoT</div>
+    <nav id="nav">
+      <a href="#/" data-route="">Tổng quan</a>
+      <a href="#/nodes" data-route="nodes">Node</a>
+      <a href="#/pair" data-route="pair">Thêm node</a>
+      <a href="#/violet" data-route="violet">Violet</a>
+      <a href="#/data" data-route="data">Dữ liệu</a>
+      <a href="#/system" data-route="system">Hệ thống</a>
+    </nav>
+    <div class="status"><span id="conn" class="dot"></span><span id="simtag"></span></div>
+  </header>
+  <main id="view"><p class="muted">Đang tải…</p></main>
+  <div id="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

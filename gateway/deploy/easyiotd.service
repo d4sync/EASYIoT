@@ -1,0 +1,19 @@
+[Unit]
+Description=EASYIoT gateway (ESP-NOW bridge, nodes, storage, web UI)
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=easyiot
+Group=easyiot
+SupplementaryGroups=dialout
+WorkingDirectory=/var/lib/easyiot
+ExecStart=/opt/easyiot/venv/bin/python -m easyiot run --config /etc/easyiot/gateway.toml
+Restart=always
+RestartSec=3
+MemoryMax=200M
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

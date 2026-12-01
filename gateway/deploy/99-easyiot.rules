@@ -1,0 +1,4 @@
+# EASYIoT bridge = ESP32-S3 native USB (USB-Serial/JTAG, VID 303a PID 1001).
+# Creates /dev/easyiot-bridge-<serial> for every bridge and /dev/easyiot-bridge for convenience.
+# (Other USB serial devices, e.g. a Raspberry Pi Pico on /dev/ttyACM0, are ignored.)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", SYMLINK+="easyiot-bridge-%s{serial}", SYMLINK+="easyiot-bridge", GROUP="dialout", MODE="0660"

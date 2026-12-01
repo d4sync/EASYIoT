@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "ops": {
+    "SET": 0,
+    "TOGGLE": 1,
+    "ON_FOR": 2,
+    "IR_SEND": 3,
+    "MB_WRITE": 4,
+    "READ_NOW": 5
+  },
+  "result_codes": {
+    "OK": 0,
+    "NO_CHANNEL": 1,
+    "BAD_OP": 2,
+    "HW_ERROR": 3,
+    "OUT_OF_RANGE": 4,
+    "BUSY": 5
+  },
+  "event_sources": {
+    "cmd": 0,
+    "manual": 1,
+    "max_on": 2,
+    "failsafe_offline": 3,
+    "boot_restore": 4,
+    "on_for_done": 5
+  },
+  "system_metrics": [
+    {"sub": 0, "name": "uptime", "unit": "s", "kind": "counter"},
+    {"sub": 1, "name": "free_heap", "unit": "B", "kind": "gauge"},
+    {"sub": 2, "name": "rssi_node", "unit": "dBm", "kind": "gauge"},
+    {"sub": 3, "name": "tx_fail", "unit": "", "kind": "counter"},
+    {"sub": 4, "name": "buffer_used", "unit": "", "kind": "gauge"}
+  ],
+  "types": [
+    {
+      "t": 1,
+      "name": "digital_out",
+      "label": "Output bật/tắt (MOSFET/relay)",
+      "pins": ["out"],
+      "options": {
+        "al":  {"label": "Kích mức thấp (active-low)", "min": 0, "max": 1, "default": 0},
+        "def": {"label": "Trạng thái khi khởi động (0 tắt, 1 bật, 2 khôi phục)", "min": 0, "max": 2, "default": 0},
+        "mx":  {"label": "Thời gian bật tối đa (s, 0 = không giới hạn)", "min": 0, "max": 86400, "default": 0},
+        "oo":  {"label": "Tắt khi mất kết nối master", "min": 0, "max": 1, "default": 0}
+      },
+      "metrics": [{"sub": 0, "name": "state", "unit": "", "kind": "state"}],
+      "ops": [0, 1, 2],
+      "kinds": ["light", "fan", "pump", "generic_output"],
+      "min_interval_ms": 0,
+      "uses": {"ledc": 0}
+    },
+    {
+      "t": 2,
+      "name": "pwm",
+      "label": "PWM dimmer (tải DC)",
+      "pins": ["out"],
+      "options": {
+        "f":   {"label": "Tần số (Hz)", "min": 100, "max": 40000, "default": 1000},
+        "r":   {"label": "Độ phân giải (bit)", "min": 8, "max": 12, "default": 10},
+        "mn":  {"label": "Mức tối thiểu khi bật (%)", "min": 0, "max": 100, "default": 0},
+        "mx":  {"label": "Thời gian bật tối đa (s, 0 = không giới hạn)", "min": 0, "max": 86400, "default": 0},
+        "def": {"label": "Mức khi khởi động (%), 101 = khôi phục", "min": 0, "max": 101, "default": 0},
+        "rp":  {"label": "Thời gian chuyển mức (ms)", "min": 0, "max": 10000, "default": 0},
+        "al":  {"label": "Đảo mức (active-low)", "min": 0, "max": 1, "default": 0},
+        "oo":  {"label": "Tắt khi mất kết nối master", "min": 0, "max": 1, "default": 0}
+      },
+      "metrics": [{"sub": 0, "name": "level", "unit": "%", "kind": "state"}],
+      "ops": [0, 1, 2],
+      "kinds": ["light", "fan", "generic_output"],
+      "min_interval_ms": 0,
+      "uses": {"ledc": 1}
+    },
+    {
+      "t": 3,
+      "name": "switch_in",
+      "label": "Công tắc tay",
+      "pins": ["in"],
+      "options": {
+        "m":  {"label": "Kiểu (0 nút nhấn, 1 công tắc gạt)", "min": 0, "max": 1, "default": 0},
+        "pl": {"label": "Điện trở kéo (0 không, 1 lên, 2 xuống)", "min": 0, "max": 2, "default": 1},
+        "al": {"label": "Tích cực mức thấp", "min": 0, "max": 1, "default": 1},
+        "db": {"label": "Chống dội (ms)", "min": 5, "max": 1000, "default": 50},
+        "tg": {"label": "Channel đích để đảo trạng thái (0 = không)", "min": 0, "max": 250, "default": 0}
+      },
+      "metrics": [{"sub": 0, "name": "input", "unit": "", "kind": "state"}],
+      "ops": [5],
+      "kinds": ["switch"],
+      "min_interval_ms": 0,
+      "uses": {}
+    },
+    {
+      "t": 4,
+      "name": "dht20",
+      "label": "DHT20 nhiệt độ / độ ẩm (I2C)",
+      "pins": ["sda", "scl"],
+      "options": {
+        "b": {"label": "I2C bus (0/1)", "min": 0, "max": 1, "default": 0}
+      },
+      "metrics": [
+        {"sub": 0, "name": "temperature", "unit": "°C", "kind": "gauge"},
+        {"sub": 1, "name": "humidity", "unit": "%RH", "kind": "gauge"}
+      ],
+      "ops": [5],
+      "kinds": ["sensor_climate"],
+      "min_interval_ms": 1000,
+      "min_interval_note": "Chưa kiểm chứng từ datasheet DHT20; firmware đọc không đồng bộ (đo ~80 ms). Cần xác nhận lại khi có phần cứng.",
+      "uses": {"i2c": 1}
+    },
+    {
+      "t": 5,
+      "name": "soil_cap",
+      "label": "Độ ẩm đất (capacitive, ADC1)",
+      "pins": ["adc"],
+      "options": {
+        "dr": {"label": "Giá trị raw khi khô", "min": 0, "max": 4095, "default": 3000},
+        "wt": {"label": "Giá trị raw khi ướt", "min": 0, "max": 4095, "default": 1300},
+        "n":  {"label": "Số mẫu trung bình", "min": 1, "max": 64, "default": 16}
+      },
+      "metrics": [
+        {"sub": 0, "name": "moisture", "unit": "%", "kind": "gauge"},
+        {"sub": 1, "name": "raw", "unit": "", "kind": "gauge"}
+      ],
+      "ops": [5],
+      "kinds": ["sensor_soil"],
+      "min_interval_ms": 0,
+      "uses": {}
+    },
+    {
+      "t": 6,
+      "name": "rs485_bus",
+      "label": "RS485 bus (để sau)",
+      "pins": ["tx", "rx", "de"],
+      "options": {},
+      "metrics": [{"sub": 0, "name": "errors", "unit": "", "kind": "counter"}],
+      "ops": [],
+      "kinds": ["modbus"],
+      "min_interval_ms": 0,
+      "uses": {"uart": 1},
+      "disabled": true
+    },
+    {
+      "t": 7,
+      "name": "modbus_point",
+      "label": "Điểm Modbus (để sau)",
+      "pins": [],
+      "options": {},
+      "metrics": [{"sub": 0, "name": "value", "unit": "", "kind": "gauge"}],
+      "ops": [],
+      "kinds": ["modbus"],
+      "min_interval_ms": 0,
+      "uses": {},
+      "disabled": true
+    },
+    {
+      "t": 8,
+      "name": "ir_tx",
+      "label": "Phát hồng ngoại (tivi)",
+      "pins": ["out"],
+      "options": {},
+      "metrics": [],
+      "ops": [3],
+      "kinds": ["tv"],
+      "min_interval_ms": 0,
+      "uses": {}
+    }
+  ]
+}

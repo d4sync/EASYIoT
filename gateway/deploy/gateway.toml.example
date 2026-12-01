@@ -1,0 +1,36 @@
+# EASYIoT gateway configuration (spec §10.5). Installed to /etc/easyiot/gateway.toml.
+# Device configuration (nodes, channels, names) is NOT here: use the web UI.
+
+log_level = "INFO"
+# protocol_dir = "/opt/easyiot/src/protocol"   # auto-detected
+
+[[bridges]]
+# "auto" = first USB device with VID 303a / PID 1001 (ESP32-S3 native USB).
+# To pin a specific bridge use the udev symlink, e.g. "/dev/easyiot-bridge".
+port = "auto"
+rf_channel = 1          # ESP-NOW channel 1..13 (can also be changed in the UI)
+long_range = false      # must match the firmware build flag EASYIOT_LONG_RANGE
+
+[pairing]
+window_s = 600          # how long a MAC entered in the UI stays pairable
+
+[storage]
+data_dir = "/var/lib/easyiot"
+hot_raw_hours = 48      # 1-second raw data kept in SQLite; everything is archived to Parquet
+archive_quota_gb = 0    # 0 = unlimited; >0 deletes the oldest Parquet files above the quota
+flush_interval_s = 2
+
+[http]
+host = "0.0.0.0"
+port = 8080
+https_port = 8443       # self-signed HTTPS (browsers only allow the microphone on HTTPS); 0 = off
+trust_localhost = true  # the kiosk screen on the Pi does not need to log in
+
+[time]
+display_tz = "Asia/Ho_Chi_Minh"
+
+[sim]
+enabled = false         # true = no hardware: fake bridge + virtual nodes (demo/testing)
+nodes = 3
+loss = 0.02
+autopair = true
