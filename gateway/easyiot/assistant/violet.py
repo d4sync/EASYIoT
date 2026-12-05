@@ -176,15 +176,27 @@ class Violet:
             now_dt = dt.datetime.now().astimezone()
         now = now_dt.strftime("%H:%M, %A %d/%m/%Y")
         devices = []
-        for e in sorted(self.registry.by_id.values(), key=lambda e: (e.zone, e.name)):
+        ents = list(self.registry.by_id.values())
+        multi = llm.is_multi_storey(ents)
+        for e in sorted(ents, key=lambda e: (llm.floor_of(e.zone), e.node_name, e.name)):
             if not e.voice_enabled:
                 continue
             extra = f"; tên gọi khác: {', '.join(e.aliases)}" if e.aliases else ""
             btn = f"; nút IR: {', '.join(sorted(e.ir_buttons))}" if e.ir_buttons else ""
             conf = "; CẦN XÁC NHẬN trước khi điều khiển" if e.confirm_required else ""
-            devices.append(f"- {e.entity_id}: {e.name} ({e.zone}), loại {e.kind}, "
+            # room = node name (+ storey): the zone alone may be just "floor1"
+            devices.append(f"- {e.entity_id}: {e.name} ({llm.place(e, multi)}), loại {e.kind}, "
                            f"hành động: {', '.join(e.actions)}{extra}{btn}{conf}")
         state = llm.context_text(self.registry, self.state) or "(chưa có dữ liệu)"
+        storeys = (
+            "Nhà có nhiều tầng. Mỗi thiết bị ghi kèm (phòng, tầng): 'tầng trệt' là tầng dưới cùng "
+            "(tầng 1 theo cách gọi miền Bắc), 'lầu 1' là tầng ngay trên tầng trệt (tầng 2 miền Bắc), "
+            "'lầu 2' tiếp theo… Chọn thiết bị theo đúng phòng và tầng người dùng nói. Nếu người dùng "
+            "nói cả một tầng (vd 'tắt hết đèn lầu 1') thì điều khiển mọi thiết bị khớp của tầng đó; "
+            "nếu yêu cầu khớp nhiều phòng mà người dùng không nói phòng nào, hãy hỏi lại ngắn gọn.\n"
+            if multi else
+            "Mỗi thiết bị ghi kèm phòng của nó trong ngoặc. Chọn thiết bị theo đúng phòng người dùng nói; "
+            "nếu khớp nhiều phòng mà người dùng không nói phòng nào, hãy hỏi lại ngắn gọn.\n")
         return (
             "Bạn là Violet, trợ lý giọng nói của ngôi nhà thông minh EASYIoT. "
             "Trả lời bằng tiếng Việt (hoặc theo ngôn ngữ người dùng nói), thật ngắn gọn (1-2 câu), tự nhiên, "
@@ -197,6 +209,7 @@ class Violet:
             "không có trong danh sách. Với thiết bị cần xác nhận, hãy hỏi lại người dùng; chỉ gọi lại với "
             "confirmed=true sau khi người dùng đồng ý rõ ràng. Nếu không nghe rõ, hãy hỏi lại.\n"
             f"Thời gian hiện tại: {now} (giờ Việt Nam).\n"
+            + storeys +
             "Thiết bị trong nhà:\n" + ("\n".join(devices) or "(chưa có thiết bị)") + "\n"
             "Trạng thái hiện tại:\n" + state
         )

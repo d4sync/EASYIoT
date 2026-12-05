@@ -17,6 +17,7 @@ CLAUDE.md          quy tắc cho AI agent làm việc trên repo
 | [docs/HUONG_DAN_SU_DUNG.md](docs/HUONG_DAN_SU_DUNG.md) | Người dùng: nạp firmware, cài Pi, pair node, cấu hình, xem dữ liệu |
 | [docs/DEV_GUIDE.md](docs/DEV_GUIDE.md) | Dev/agent: kiến trúc như đã code, cách mở rộng, test, việc còn dở |
 | [docs/hil-checklist.md](docs/hil-checklist.md) | Checklist thử trên phần cứng thật |
+| [docs/HISTORY.md](docs/HISTORY.md) | Nhật ký phát triển: quyết định đã chốt, trạng thái, bài học, việc dở |
 | [spec.md](spec.md) | Đặc tả chi tiết (giao thức, lưu trữ, bảo mật) |
 
 Thử nhanh không cần phần cứng (máy Windows/Linux có Python ≥ 3.11):

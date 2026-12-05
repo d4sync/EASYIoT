@@ -205,6 +205,27 @@ Violet là trợ lý giọng nói chạy trên trình duyệt của điện tho�
 - Thiết bị có bật "yêu cầu xác nhận" (ví dụ máy bơm): Violet hỏi lại và hiện nút **Xác nhận / Huỷ**. Bạn có thể bấm nút hoặc nói "có".
 - Violet chỉ báo "đã bật" khi node đã thực sự xác nhận. Mọi lệnh được ghi lại với nguồn `voice`.
 
+### 9.1 Mô hình nhà 3D (bản thử, đang chờ duyệt)
+Tab Violet có thêm mô hình 3D của ngôi nhà ở bên trái. Mỗi node là một phòng, và thiết bị trong phòng hiện đúng trạng thái node đã xác nhận: đèn bật thì sáng, quạt bật thì quay, phòng mất kết nối thì xám.
+- Kéo để xoay, cuộn hoặc chụm để phóng to, **bấm đúp vào một phòng** để lại gần, **bấm vào thiết bị** để bật/tắt hoặc chỉnh mức.
+- **Sắp xếp phòng:** kéo phòng trên khu đất (phòng tự hít vào cạnh phòng bên cạnh), kéo **ô vuông ở góc/cạnh** để đổi kích thước, phím mũi tên để dịch 0,25 m (giữ Shift: 1 m), **Ctrl+Z** để hoàn tác. Cũng có thể nhập vị trí và kích thước (mét), đổi kích thước khu đất. Bố cục nhà được **lưu trên gateway**, nên mọi máy (điện thoại, laptop, cổng 8080 hay 8443) thấy cùng một ngôi nhà. Sửa trên máy này thì máy khác đang mở tab Violet cập nhật theo sau khoảng 1 giây. Nếu hai máy cùng sửa thì bản lưu sau cùng được giữ. Tùy chọn hiển thị (kiểu tường, mái, nhãn, chất lượng đồ hoạ, tầng đang xem) vẫn riêng cho từng máy.
+- **Nhà nhiều tầng:** tầng của một phòng lấy từ ô **khu vực** của node (đặt khi thêm node, sửa ở tab Node). Ghi `floor` hoặc không ghi gì là **tầng trệt**, `floor1` là **lầu 1** (tầng ngay trên trệt), `floor2` là lầu 2… Không phân biệt hoa thường và khoảng trắng (`Floor 2` cũng được). Có thể ghi chung với vườn, ví dụ `garden floor3` là vườn sân thượng ở lầu 3. Khi đổi tầng, phòng tự được đặt lên tầng mới (ưu tiên chỗ có phòng tầng dưới đỡ).
+  - Thanh **Tầng** bên phải: **Tất cả**, hoặc chọn một tầng (tầng đó hiện rõ, tầng dưới mờ, tầng trên ẩn). **Tách tầng** nâng các tầng lên cao hơn để nhìn vào bên trong.
+  - Khi sắp xếp, mỗi lần chỉ làm một tầng; viền **nét đứt** là các phòng của tầng ngay dưới. Khung chọn **vàng** nghĩa là phòng có phần không có gì đỡ bên dưới; **đỏ** là tràn khu đất hoặc chồng lên phòng khác cùng tầng.
+- **Khu vườn:** node có khu vực `garden` được vẽ thành mảnh vườn (không tường) với cây và chậu bonsai trang trí; máy bơm của node đó hiện thành **bộ tưới**, chỉ phun nước khi node xác nhận đang bật.
+- Thanh công cụ: thời điểm (giờ thật / sáng / hoàng hôn / đêm), kiểu tường, mái nhà, nhãn, hiệu ứng thu nhỏ, **đồ hoạ cao/vừa/thấp** (máy yếu nên chọn thấp), góc nhìn.
+- Nội thất được chọn tự động theo tên phòng ("phòng ngủ", "phòng khách", "phòng ăn", "bếp", "phòng tắm", "phòng làm việc"…) và chỉ để trang trí.
+- Màn hình gắn với Pi (kiosk) **không hiện mô hình 3D**, để Pi luôn nhẹ. Mô hình 3D dành cho điện thoại và laptop.
+
+**Chọn giao diện:** bấm nút **Holo / Blueprint** ở góc phải thanh trên cùng; trang sẽ tải lại với giao diện mới, và trình duyệt nhớ lựa chọn này. Mặc định là Holo. Blueprint là kiểu bản vẽ kỹ thuật, cách bấm và điều khiển y hệt Holo. Muốn dùng giao diện thường (đơn giản, sáng) thì mở trang với `?theme=classic`. Màn hình gắn với Pi luôn dùng giao diện thường.
+
+**Giao diện hologram (Holo):**
+- Thiết bị **vàng = đang bật**, xanh = đang tắt, xám = không rõ. Đồ trang trí có màu tím.
+- Bấm thiết bị: camera bay lại gần và bung ra bảng điều khiển hình vòng tròn. Bấm chỗ trống hoặc phím Esc để đóng.
+- Lõi **GATEWAY** trên cao: gói vàng bay xuống khi có lệnh, gói xanh lá bay lên khi node xác nhận, gói xanh lam bay lên mỗi khi node gửi dữ liệu.
+- Có âm thanh (bấm nút "Âm thanh" để tắt). Âm thanh chỉ phát sau lần bấm đầu tiên trên trang.
+- Khi bạn bảo **Violet** bật, tắt hay chỉnh thiết bị, mô hình 3D **bay tới đúng thiết bị đó** (cả Holo lẫn Blueprint), hiện vòng sáng và nhãn kết quả: **xanh lá** "ĐÃ BẬT/ĐÃ TẮT" (node đã xác nhận), **đỏ** "THẤT BẠI", **vàng** "CHỜ XÁC NHẬN" (khi Violet hỏi lại). Khoảng 5 giây sau, góc nhìn tự trở về như cũ. Một câu điều khiển nhiều thiết bị thì đi lần lượt từng cái; quá 4 thiết bị thì hiện toàn cảnh. Muốn dừng thì chạm hoặc xoay mô hình. Chỉ lệnh Violet nói trên chính trình duyệt đó mới làm mô hình bay tới.
+
 **Lưu ý:** ghi âm, câu hỏi, danh sách thiết bị và trạng thái nhà được gửi lên Google để xử lý. Với gói miễn phí, Google có thể dùng dữ liệu này để cải thiện sản phẩm. Gói miễn phí cũng có giới hạn số lượt gọi; nếu quá giới hạn, Violet sẽ báo "quá giới hạn của gói miễn phí", đợi vài phút rồi thử lại.
 
 ## 10. Xử lý sự cố
@@ -222,3 +243,6 @@ Violet là trợ lý giọng nói chạy trên trình duyệt của điện tho�
 | Bấm mic báo "Mic cần HTTPS" | Đang mở bản `http://`. Mở `https://<IP>:8443/#/violet` |
 | Violet báo "API key không hợp lệ" / "không tìm thấy model" | Kiểm tra key; tên model có thể đã đổi, xem danh sách model trên aistudio.google.com rồi sửa ở trang Hệ thống |
 | Violet trả lời chữ nhưng không có tiếng | Ô "đọc" đang tắt, điện thoại đang im lặng, hoặc giọng đọc lỗi (dòng chữ nhỏ dưới câu trả lời ghi lý do) |
+| Mô hình 3D đen, chớp, hoặc giật | Tải lại trang bằng Ctrl+F5. Nếu vẫn bị, bấm nút "Đồ hoạ" để chọn **thấp**, rồi gửi ảnh tab Console (F12) cho người phát triển |
+| Cảm biến DHT20 luôn hiện "–" (null) | Kiểm tra **dây nguồn VDD/GND** của cảm biến trước. Cảm biến vẫn "trả lời" trên bus I2C nhưng mỗi lần đo lại tự khởi động lại nếu nguồn yếu hoặc hở. Sau đó mới kiểm tra SDA/SCL (chân đầu tiên trong cấu hình là SDA) |
+| Ẩm đất luôn 100 % hoặc 0 % | Chưa hiệu chuẩn. Để cảm biến khô ngoài không khí, ghi giá trị raw làm "khô"; nhúng vào nước, ghi raw làm "ướt" (tải lại trang để thấy raw mới), rồi lưu. Cảm biến loại điện trở cũng dùng được, nhưng phải cấp **3,3 V** |

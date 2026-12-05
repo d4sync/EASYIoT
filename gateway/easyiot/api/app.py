@@ -7,6 +7,7 @@ import base64
 import csv
 import io
 import json
+import re
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -23,12 +24,13 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .. import __version__, llm
 from ..assistant.gemini import GeminiError
 from ..assistant.violet import _friendly
 from ..channels import model as chmodel
+from ..core import bus as B
 from ..core.entities import ACTIONS_BY_TYPE
 from ..gateway import Gateway
 from ..radio.crypto import parse_mac
@@ -37,6 +39,17 @@ from ..uplink.mqtt import entity_key, rpc_methods
 from .auth import COOKIE, SESSION_TTL, Auth
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+
+class RevalidatedStatic(StaticFiles):
+    """UI files are revalidated on every load (ETag/Last-Modified -> 304, cheap for the Pi), so a
+    new deployment shows up at once. Without Cache-Control browsers guess a freshness lifetime and
+    may keep running an old app.js / house3d.js for days."""
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        resp = super().file_response(*args, **kwargs)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
 
 
 class LoginIn(BaseModel):
@@ -87,6 +100,40 @@ class UplinkIn(BaseModel):
     token: str | None = None  # empty / missing = keep the stored token
     interval_s: int | None = Field(default=None, ge=1, le=3600)
     client_id: str | None = None
+
+
+# 3D house layout shared by every browser (spec §12.1): the land and each node's room, keyed by MAC.
+# View preferences (walls, quality, storey shown…) stay in each browser.
+HOUSE_KEY = "house_layout"
+MAC_RE = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
+
+
+class RoomLayIn(BaseModel):
+    x: float = Field(ge=-500, le=500)
+    z: float = Field(ge=-500, le=500)
+    w: float = Field(gt=0, le=200)
+    d: float = Field(gt=0, le=200)
+    f: int = Field(default=0, ge=0, le=50)  # storey (0 = ground), read from the node's zone
+
+
+class LandIn(BaseModel):
+    w: float = Field(ge=5, le=500)
+    d: float = Field(ge=5, le=500)
+
+
+class HouseLayoutIn(BaseModel):
+    land: LandIn
+    rooms: dict[str, RoomLayIn] = Field(default_factory=dict, max_length=512)
+    client: str | None = Field(default=None, max_length=64)  # sender id: it ignores its own echo
+
+    @field_validator("rooms")
+    @classmethod
+    def _mac_keys(cls, v: dict[str, RoomLayIn]) -> dict[str, RoomLayIn]:
+        out = {k.strip().upper(): r for k, r in v.items()}
+        bad = [k for k in out if not MAC_RE.match(k)]
+        if bad:
+            raise ValueError(f"khoá phòng phải là MAC node: {bad[:3]}")
+        return out
 
 
 class AssistantCfgIn(BaseModel):
@@ -437,6 +484,20 @@ def create_app(gw: Gateway) -> FastAPI:
         await gw.uplink.reconfigure(body.model_dump())
         return {"ok": True, "config": gw.uplink.cfg.public()}
 
+    # ------------------------------------------------------------------ 3D house layout (shared)
+    @app.get("/api/house/layout")
+    def house_get(user: str = U) -> dict:
+        v = gw.db.setting(HOUSE_KEY)
+        return {"layout": v["layout"] if v else None, "updated_at": v["updated_at"] if v else None}
+
+    @app.put("/api/house/layout")
+    async def house_put(body: HouseLayoutIn, user: str = U) -> dict:
+        # async: runs on the event loop, where the bus may be published to. Last write wins.
+        t = now_ms()
+        gw.db.set_setting(HOUSE_KEY, {"layout": body.model_dump(exclude={"client"}), "updated_at": t})
+        gw.bus.publish(B.HOUSE_LAYOUT, updated_at=t, client=body.client)
+        return {"ok": True, "updated_at": t}
+
     # ------------------------------------------------------------------ Violet assistant (Gemini)
     @app.get("/api/assistant/config")
     def assistant_cfg_get(user: str = U) -> dict:
@@ -505,7 +566,7 @@ def create_app(gw: Gateway) -> FastAPI:
             sub.close()
 
     # ------------------------------------------------------------------ static UI
-    app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+    app.mount("/static", RevalidatedStatic(directory=WEB_DIR), name="static")
 
     @app.get("/")
     def index() -> FileResponse:

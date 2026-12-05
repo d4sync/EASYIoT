@@ -24,6 +24,7 @@ COMMAND_RESULT = "command.result"
 BRIDGE_STATUS = "bridge.status"
 PAIRING_SEEN = "pairing.seen"
 PAIRING_PROGRESS = "pairing.progress"
+HOUSE_LAYOUT = "house.layout"  # the shared 3D house layout was saved (web UI)
 
 
 class Subscription:

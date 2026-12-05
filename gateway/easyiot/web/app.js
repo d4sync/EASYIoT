@@ -6,6 +6,96 @@
 const S = { overview: null, meta: null, ws: null, route: "", user: null, wsOk: false };
 const $view = document.getElementById("view");
 
+// The Pi's own kiosk screen is opened with ?kiosk=1 (deploy/kiosk.sh): always the light classic
+// theme, no 3D house, no theme switch. 3D is rendered by the phones/laptops that open the gateway.
+const KIOSK = new URLSearchParams(location.search).get("kiosk") === "1";
+
+// UI theme: "holo" (futuristic HUD, default), "blueprint" (the same HUD drawn as a technical
+// blueprint) or "classic". Holo/Blueprint are picked with the switch in the top bar; classic is only
+// reachable with ?theme=classic. The choice is remembered per browser/origin. Purely visual: same
+// data, same rules, same API. "blueprint" reuses the HUD layout (holo.css) and restyles it
+// (blueprint.css); FX = either futuristic theme.
+const THEME_KEY = "easyiot_theme";
+const THEME = (() => {
+  if (KIOSK) return "classic";
+  const ok = (v) => (v === "holo" || v === "blueprint" || v === "classic" ? v : null);
+  const q = ok(new URLSearchParams(location.search).get("theme"));
+  try {
+    if (q) localStorage.setItem(THEME_KEY, q);
+    return ok(localStorage.getItem(THEME_KEY)) || "holo";
+  } catch (e) { return q || "holo"; }
+})();
+const FX = THEME !== "classic";
+if (FX) {
+  document.documentElement.classList.add("theme-holo");
+  document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/static/holo.css" }));
+}
+if (THEME === "blueprint") {
+  document.documentElement.classList.add("theme-bp");
+  document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/static/blueprint.css" }));
+}
+
+// Interface sounds for the futuristic themes, synthesised with Web Audio (no sound files). Off in
+// the classic theme; the user can mute them (remembered per browser). Quiet by design.
+const SFX = {
+  ctx: null, master: null, last: {},
+  on: FX && (() => { try { return localStorage.getItem("easyiot_sfx") !== "0"; } catch (e) { return true; } })(),
+  setOn(v) { this.on = v; try { localStorage.setItem("easyiot_sfx", v ? "1" : "0"); } catch (e) { /* ignore */ } },
+  _ac() {
+    if (!this.ctx) {
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return null;
+      this.ctx = new C();
+      this.master = this.ctx.createGain(); this.master.gain.value = 0.55;
+      const comp = this.ctx.createDynamicsCompressor();
+      this.master.connect(comp); comp.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+    return this.ctx;
+  },
+  tone(f0, f1, dur, type = "sine", vol = 0.06, delay = 0) {
+    const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+  },
+  noise(dur, f0, f1, vol = 0.03, delay = 0) {
+    const c = this.ctx, t = c.currentTime + delay, n = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = buf; f.type = "bandpass"; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + dur + 0.02);
+  },
+  play(name) {
+    if (!this.on) return;
+    const now = performance.now();
+    if (now - (this.last[name] || 0) < (name === "tick" ? 25 : 70)) return;
+    this.last[name] = now;
+    if (!this._ac()) return;
+    switch (name) {
+      case "hover": this.tone(2600, 2100, 0.045, "sine", 0.018); break;
+      case "select": this.tone(880, 1320, 0.07, "triangle", 0.05); this.tone(1760, 1760, 0.05, "sine", 0.025, 0.05); break;
+      case "zoom": this.noise(0.6, 350, 3800, 0.035); this.tone(180, 520, 0.55, "sine", 0.025); break;
+      case "open": [740, 988, 1480].forEach((f, i) => this.tone(f, f * 1.01, 0.08, "sine", 0.04, 0.03 + i * 0.06)); this.noise(0.15, 4000, 7000, 0.012, 0.2); break;
+      case "close": [1480, 988, 740].forEach((f, i) => this.tone(f, f, 0.06, "sine", 0.03, i * 0.05)); this.noise(0.35, 3500, 500, 0.02); break;
+      case "on": this.tone(420, 1260, 0.18, "triangle", 0.05); this.tone(1260, 1270, 0.12, "sine", 0.03, 0.16); break;
+      case "off": this.tone(1100, 320, 0.22, "triangle", 0.05); break;
+      case "confirm": this.tone(1568, 1570, 0.35, "sine", 0.035); this.tone(2349, 2352, 0.4, "sine", 0.02, 0.05); break;
+      case "error": this.tone(170, 120, 0.25, "sawtooth", 0.035); this.tone(160, 110, 0.25, "square", 0.02, 0.12); break;
+      case "tick": this.tone(3200, 3000, 0.012, "square", 0.012); break;
+      case "listen": this.tone(520, 1100, 0.16, "sine", 0.045); this.tone(1100, 1105, 0.08, "sine", 0.02, 0.15); break;
+      case "send": this.tone(1100, 520, 0.14, "sine", 0.04); this.noise(0.2, 1500, 6000, 0.012); break;
+      case "reply": [1046, 1318, 1568].forEach((f, i) => this.tone(f, f, 0.22, "sine", 0.03, i * 0.07)); break;
+      default: break;
+    }
+  },
+};
+
 // ------------------------------------------------------------------ helpers
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -78,15 +168,20 @@ function setConn() {
 let refreshTimer = null;
 function refreshOverviewSoon() {
   if (refreshTimer) return;
-  refreshTimer = setTimeout(async () => { refreshTimer = null; await loadOverview(); scheduleRender(); }, 400);
+  refreshTimer = setTimeout(async () => { refreshTimer = null; await loadOverview(); houseUpdate(); scheduleRender(); }, 400);
 }
 function onEvent(e) {
   if (!S.overview) return;
   if (e.topic === "state.changed" && e.entity_id) {
     const ent = S.overview.entities.find(x => x.entity_id === e.entity_id);
-    if (ent) { ent.values[e.metric] = { value: e.value, ts: e.ts_value }; scheduleRender(); }
+    if (ent) { ent.values[e.metric] = { value: e.value, ts: e.ts_value }; houseUpdate(); scheduleRender(); }
   } else if (e.topic === "telemetry") {
     const n = nodeOf(e.node_id); if (n) { n.last_rx = e.ts; n.backlog = e.backlog; }
+    if (H3.view && H3.view.onTelemetry) H3.view.onTelemetry(e.node_id);  // 3D: data packet node -> gateway
+  } else if (e.topic === "house.layout") {
+    if (H3.view && H3.view.onLayoutChanged) H3.view.onLayoutChanged(e);  // saved by another browser
+  } else if (e.topic === "command.result") {
+    if (H3.view && H3.view.onCommandResult) H3.view.onCommandResult(e.entity_id, e.ok, e.source);
   } else if (e.topic.startsWith("node.") || e.topic === "bridge.status") {
     refreshOverviewSoon();
     if (S.route.startsWith("pair") || S.route.startsWith("node")) scheduleRender();
@@ -591,7 +686,12 @@ async function recStart() {
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1);
   const r = { stream, ctx, src, proc, chunks: [], rate: ctx.sampleRate, t0: Date.now() };
-  proc.onaudioprocess = (e) => r.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  proc.onaudioprocess = (e) => {
+    const d = e.inputBuffer.getChannelData(0);
+    r.chunks.push(new Float32Array(d));
+    let s = 0; for (let i = 0; i < d.length; i += 8) s += d[i] * d[i];
+    V.level = Math.sqrt(s / (d.length / 8));  // mic level for the HUD core
+  };
   src.connect(proc); proc.connect(ctx.destination);
   r.timer = setTimeout(() => violetMic(), 30000);  // max 30 s
   V.rec = r;
@@ -612,7 +712,8 @@ async function violetMic() {
     return violetSend(null, a.b64, `🎤 lệnh giọng nói (${a.seconds.toFixed(1)} s)`);
   }
   if (!window.isSecureContext || !navigator.mediaDevices) { toast("Mic cần HTTPS: dùng đường link https ở trên"); return; }
-  try { await recStart(); } catch (e) { toast("Không mở được mic: " + e.message); return; }
+  try { await recStart(); } catch (e) { SFX.play("error"); toast("Không mở được mic: " + e.message); return; }
+  SFX.play("listen");
   renderViolet();
 }
 function playReply(audio) {
@@ -643,20 +744,24 @@ async function speakMsg(m) {  // text is shown first; the Gemini voice is fetche
 }
 async function violetSend(text, audioB64, label) {
   V.busy = true;
+  SFX.play("send");
   V.msgs.push({ who: "me", text: label || text });
   renderViolet();
-  let msg = null;
+  let msg = null, done = null;
   try {
     const r = await api("POST", "/api/assistant/turn", { session: V.session, text, audio_b64: audioB64 });
+    done = r;
     if (r.session) V.session = r.session;
-    if (!r.ok) V.msgs.push({ who: "err", text: r.error });
+    if (!r.ok) { V.msgs.push({ who: "err", text: r.error }); SFX.play("error"); }
     else {
-      msg = { who: "violet", text: r.reply, actions: r.actions, pending: r.pending, ms: r.latency_ms };
+      SFX.play("reply");
+      msg = { who: "violet", text: r.reply, actions: r.actions, pending: r.pending, ms: r.latency_ms, typing: true };
       V.msgs.push(msg);
     }
-  } catch (e) { V.msgs.push({ who: "err", text: e.message }); }
+  } catch (e) { V.msgs.push({ who: "err", text: e.message }); SFX.play("error"); }
   V.busy = false;
   renderViolet();
+  if (done) spotlightVoice(done.actions, done.pending);
   if (msg) speakMsg(msg);
 }
 async function violetConfirm(p, accept, msg) {
@@ -666,14 +771,204 @@ async function violetConfirm(p, accept, msg) {
   let m = null;
   try {
     const r = await api("POST", "/api/assistant/confirm", { session: V.session, pending_id: p.id, accept });
-    m = r.ok ? { who: "violet", text: r.reply, actions: r.actions } : { who: "err", text: r.error };
+    m = r.ok ? { who: "violet", text: r.reply, actions: r.actions, typing: true } : { who: "err", text: r.error };
     V.msgs.push(m);
   } catch (e) { V.msgs.push({ who: "err", text: e.message }); }
   V.busy = false; renderViolet();
-  if (m && m.who === "violet") speakMsg(m);
+  if (m && m.who === "violet") { spotlightVoice(m.actions, []); speakMsg(m); }
 }
+// The 3D house (holo/blueprint) flies to the devices Violet just controlled for the user in this
+// browser, or to the one she asks to confirm. Violet answers after the node confirmed (CMD_RESULT),
+// so the caption shows a real outcome. Reads ("read") are not shown.
+function spotlightVoice(actions, pending) {
+  if (!H3.view || !H3.view.spotlight) return;
+  const items = (actions || []).filter(a => a.action !== "read")
+    .map(a => ({ entity_id: a.entity_id, action: a.action, value: a.value, kind: a.ok ? "ok" : "fail" }))
+    .concat((pending || []).map(p => ({ entity_id: p.entity_id, action: p.action, kind: "ask" })));
+  if (items.length) H3.view.spotlight(items);
+}
+
+// Theme switch in the top bar (Holo ⇄ Blueprint; not on the kiosk). Switching reloads the page:
+// the theme decides which stylesheets load and how the 3D scene is built. The new theme goes in
+// the URL too, so it still applies when localStorage is blocked.
+function mountThemeSwitch() {
+  if (KIOSK) return;
+  const pick = (v) => {
+    if (v === THEME) return;
+    try { localStorage.setItem(THEME_KEY, v); } catch (e) { /* ignore: the URL carries it */ }
+    const u = new URL(location.href);
+    u.searchParams.set("theme", v);
+    location.replace(u.href);
+  };
+  const btn = (v, label, title) => h("button", {
+    type: "button", class: v === THEME ? "on" : null, "aria-pressed": String(v === THEME), title, onclick: () => pick(v),
+  }, label);
+  const sw = h("div", { class: "theme-sw", role: "group", "aria-label": "Giao diện", title: "Giao diện" },
+    btn("holo", "Holo", "Giao diện hologram"), btn("blueprint", "Blueprint", "Giao diện bản vẽ kỹ thuật"));
+  document.querySelector("header.top .status").before(sw);
+}
+
 const ACTION_TEXT = { turn_on: "Bật", turn_off: "Tắt", toggle: "Đảo", set_level: "Chỉnh mức", on_for: "Bật hẹn giờ", press: "Bấm", read: "Đọc" };
-async function renderViolet() {
+
+// 3D house (web/house3d.js + vendored Three.js). Loaded lazily, only when the Violet tab opens;
+// the element is created once and moved between renders so the WebGL context survives.
+// The Pi's own kiosk screen (KIOSK, see the top of the file) never loads it.
+const H3 = { el: null, view: null, queued: false };
+// The house layout (land + rooms) is shared through the gateway; `client` tells this tab's own saves
+// apart from other browsers' in the "house.layout" WebSocket event.
+const HOUSE_LAYOUT = {
+  client: Math.random().toString(36).slice(2, 12),
+  load: () => api("GET", "/api/house/layout"),
+  save: (house) => api("PUT", "/api/house/layout", { ...house, client: HOUSE_LAYOUT.client }),
+};
+function houseEl() {
+  if (H3.el) { if (H3.view) H3.view.resume(); return H3.el; }
+  H3.el = h("div", { class: "house3d" }, h("div", { class: "h3-msg" }, "Đang tải mô hình 3D…"));
+  (async () => {
+    try {
+      if (!S.overview) await loadOverview();
+      const mod = await import("/static/house3d.js");
+      H3.view = mod.createHouse(H3.el, { command: houseCommand, style: THEME, sfx: FX ? SFX : null, layout: HOUSE_LAYOUT });
+      H3.view.update(S.overview);
+    } catch (e) {
+      console.error(e);
+      H3.el.replaceChildren(h("div", { class: "h3-msg" }, "Không hiển thị được mô hình 3D trên thiết bị này (cần WebGL). " + e.message));
+    }
+  })();
+  return H3.el;
+}
+function houseUpdate() {  // coalesce bursts of state.changed into one refresh per frame
+  if (!H3.view || H3.queued) return;
+  H3.queued = true;
+  requestAnimationFrame(() => { H3.queued = false; H3.view.update(S.overview); });
+}
+async function houseCommand(ent, action, params) {
+  if (ent.confirm_required && !confirm(`Xác nhận: ${ACTION_TEXT[action] || action} "${ent.name}"?`)) return { ok: false };
+  try {
+    const out = await api("POST", `/api/entities/${encodeURIComponent(ent.entity_id)}/command`,
+      { action, params: params || {}, confirmed: true });
+    if (!out.ok) toast(`${ent.name}: ${out.error}`);
+    return out;
+  } catch (e) { toast(`Lỗi: ${e.message}`); return { ok: false, error: e.message }; }
+}
+
+async function renderViolet() { return FX ? renderVioletHolo() : renderVioletClassic(); }
+
+// ---- Violet, HUD theme: an animated "AI core" + terminal-style transcript (same data and actions)
+const HUD_STATUS = { idle: "SẴN SÀNG", listen: "ĐANG NGHE", think: "ĐANG XỬ LÝ", speak: "ĐANG TRẢ LỜI" };
+function hudCore() {
+  if (V.coreEl) return V.coreEl;  // built once: CSS animations keep running across re-renders
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 200 200");
+  const c = (r, cls, extra) => {
+    const e = document.createElementNS(ns, "circle");
+    Object.entries(Object.assign({ cx: 100, cy: 100, r, class: cls }, extra || {})).forEach(([k, v]) => e.setAttribute(k, v));
+    svg.append(e); return e;
+  };
+  const defs = document.createElementNS(ns, "defs");
+  defs.innerHTML = '<radialGradient id="hudGlow"><stop offset="0" stop-color="#e9fbff" stop-opacity=".95"/>' +
+    '<stop offset=".35" stop-color="#5fd4ff" stop-opacity=".55"/><stop offset="1" stop-color="#1a6dff" stop-opacity="0"/></radialGradient>';
+  svg.append(defs);
+  c(99, "ring faint"); c(96, "ring ticks spin"); c(88, "ring dash spin-rev"); c(80, "ring seg spin-mid");
+  c(71, "ring faint"); c(64, "ring arc spin-fast"); c(56, "ring thin spin-rev");
+  c(44, "core", { fill: "url(#hudGlow)" }); c(12, "core-in");
+  const wrap = h("div", { class: "hud-core", "data-state": "idle" }, svg,
+    h("div", { class: "hud-name" }, h("b", {}, "VIOLET"), V.coreStatus = h("span", { class: "hud-status" }, HUD_STATUS.idle)));
+  V.coreEl = wrap;
+  return wrap;
+}
+function hudTick() {
+  const el = V.coreEl;
+  if (!el || !el.isConnected) { V.hudRaf = null; return; }
+  const now = performance.now();
+  const speaking = (V.player && !V.player.paused && !V.player.ended) || (window.speechSynthesis && speechSynthesis.speaking);
+  const state = V.rec ? "listen" : V.busy ? "think" : speaking ? "speak" : "idle";
+  let lvl = 0.05 + 0.03 * Math.sin(now / 900);
+  if (V.rec) lvl = Math.min(1, (V.level || 0) * 9);
+  else if (speaking) lvl = 0.45 + 0.35 * Math.sin(now / 85) * Math.sin(now / 240);   // no analyser: keeps audio untouched
+  else if (V.busy) lvl = 0.25 + 0.12 * Math.sin(now / 140);
+  V.lvl = (V.lvl || 0) * 0.7 + lvl * 0.3;
+  el.style.setProperty("--lvl", V.lvl.toFixed(3));
+  if (el.dataset.state !== state) { el.dataset.state = state; V.coreStatus.textContent = HUD_STATUS[state]; }
+  if (V.clockEl && now - (V.clockAt || 0) > 1000) {
+    V.clockAt = now;
+    V.clockEl.textContent = new Date().toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false });
+  }
+  V.hudRaf = requestAnimationFrame(hudTick);
+}
+function hudType(m, span, caret) {  // typewriter for the newest reply
+  if (m.shown === undefined) m.shown = 0;
+  m.el = span; m.caret = caret;
+  if (m.timer) return;
+  m.timer = setInterval(() => {
+    m.shown = Math.min(m.text.length, m.shown + 2);
+    if (m.el) m.el.textContent = m.text.slice(0, m.shown);
+    if (m.shown >= m.text.length) {
+      clearInterval(m.timer); m.timer = null; m.typing = false;
+      if (m.caret) m.caret.remove();
+    }
+    const log = document.querySelector(".hud-log");
+    if (log) log.scrollTop = log.scrollHeight;
+  }, 18);
+}
+async function renderVioletHolo() {
+  if (!V.cfg) { try { V.cfg = await api("GET", "/api/assistant/config"); } catch (e) { return; } }
+  if (!S.overview) { try { await loadOverview(); } catch (e) { /* stats stay empty */ } }
+  const secure = window.isSecureContext;
+  const httpsUrl = `https://${location.hostname}:${V.cfg.https_port}/#/violet`;
+  const lines = [];
+  for (const m of V.msgs) {
+    if (m.who === "me") lines.push(h("div", { class: "hud-line me" }, h("span", { class: "hud-tag" }, "BẠN"), h("span", {}, m.text)));
+    else if (m.who === "err") lines.push(h("div", { class: "hud-line err" }, h("span", { class: "hud-tag" }, "LỖI"), h("span", {}, m.text)));
+    else {
+      const span = h("span", { class: "txt" }, m.typing ? m.text.slice(0, m.shown || 0) : m.text);
+      const caret = m.typing ? h("i", { class: "caret" }) : null;
+      lines.push(h("div", { class: "hud-line ai" }, h("span", { class: "hud-tag" }, "VIOLET"), span, caret));
+      if (m.typing) hudType(m, span, caret);
+      (m.actions || []).forEach(a => lines.push(h("div", { class: "hud-act " + (a.ok ? "ok" : "bad") },
+        `${a.ok ? "[ OK ]" : "[LỖI]"} ${ACTION_TEXT[a.action] || a.action} ${a.name}${a.error ? " — " + a.error : ""}`)));
+      (m.pending || []).forEach(p => lines.push(h("div", { class: "hud-act warn" }, `[ ? ] Xác nhận ${ACTION_TEXT[p.action] || p.action} ${p.name}`,
+        h("button", { class: "hud-btn primary", onclick: () => violetConfirm(p, true, m) }, "XÁC NHẬN"),
+        h("button", { class: "hud-btn", onclick: () => violetConfirm(p, false, m) }, "HUỶ"))));
+      const meta = [m.ms ? `${(m.ms / 1000).toFixed(1)} s` : null, m.speaking ? "đang tạo giọng…" : null,
+        m.tts_error ? `không đọc được: ${m.tts_error}` : null].filter(Boolean).join(" · ");
+      if (meta) lines.push(h("div", { class: "hud-meta" }, meta));
+    }
+  }
+  if (!V.msgs.length) lines.push(h("div", { class: "hud-line ai" }, h("span", { class: "hud-tag" }, "VIOLET"),
+    h("span", { class: "txt" }, "Hệ thống sẵn sàng. Bấm mic rồi nói, ví dụ \"bật đèn phòng ngủ\", \"phòng khách bao nhiêu độ?\", hoặc hỏi bất cứ điều gì.")));
+  if (V.busy) lines.push(h("div", { class: "hud-line think" }, h("span", { class: "hud-tag" }, "VIOLET"), h("span", {}, "đang xử lý"), h("i", { class: "dots" })));
+  const log = h("div", { class: "hud-log" }, lines);
+  const input = h("input", { class: "hud-in", placeholder: "Nhập lệnh hoặc câu hỏi…", disabled: V.busy });
+  const send = () => { const t = input.value.trim(); if (t) { unlockAudio(); violetSend(t, null); } };
+  input.addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+  const mic = h("button", { class: "hud-mic" + (V.rec ? " rec" : ""), disabled: V.busy, onclick: violetMic,
+    title: V.rec ? "Bấm để dừng và gửi" : "Bấm để nói" }, V.rec ? "■" : "🎤");
+  const ov = S.overview || { nodes: [], entities: [] };
+  const online = ov.nodes.filter(n => n.status === "online").length;
+  V.clockEl = h("span", {}, new Date().toLocaleTimeString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour12: false }));
+  const stats = h("div", { class: "hud-stats" },
+    h("span", {}, `NODE ${online}/${ov.nodes.length} ONLINE`), h("span", {}, `${ov.entities.length} THIẾT BỊ`), V.clockEl);
+  const panel = h("div", { class: "hud-panel" }, hudCore(), stats, log,
+    h("div", { class: "hud-input" }, mic, input, h("button", { class: "hud-btn", onclick: send, disabled: V.busy }, "GỬI")),
+    h("div", { class: "hud-opts" },
+      h("label", {}, h("input", { type: "checkbox", checked: V.speak, onchange: (e) => {
+        V.speak = e.target.checked; try { localStorage.setItem("violet_speak", V.speak ? "1" : "0"); } catch (x) { /* ignore */ } } }), " đọc trả lời"),
+      h("button", { class: "hud-btn", onclick: () => { V.msgs = []; V.session = null; renderViolet(); } }, "PHIÊN MỚI"),
+      V.rec ? h("span", { class: "hud-rec" }, "● ĐANG GHI ÂM — bấm ■ để gửi (tối đa 30 giây)") : null));
+  $view.replaceChildren(...[
+    !V.cfg.config.api_key_set ? h("div", { class: "card errors", style: "margin-bottom:8px" }, "Chưa nhập Gemini API key. Vào trang ", h("a", { href: "#/system" }, "Hệ thống"), " để cài đặt.") : null,
+    !secure ? h("div", { class: "card small", style: "margin-bottom:8px" }, "Mic cần HTTPS: mở ", h("a", { href: httpsUrl }, httpsUrl),
+      " (lần đầu chấp nhận chứng chỉ tự ký). Ở trang này bạn vẫn gõ chữ được.") : null,
+    h("div", { class: KIOSK ? "violet-layout holo kiosk" : "violet-layout holo" }, KIOSK ? null : houseEl(), panel)].filter(Boolean));
+  log.scrollTop = log.scrollHeight;
+  if (H3.view) H3.view.resume();
+  if (!V.hudRaf) V.hudRaf = requestAnimationFrame(hudTick);
+  if (!V.busy && !V.rec) input.focus({ preventScroll: true });
+}
+
+async function renderVioletClassic() {
   if (!V.cfg) { try { V.cfg = await api("GET", "/api/assistant/config"); } catch (e) { return; } }
   const secure = window.isSecureContext;
   const httpsUrl = `https://${location.hostname}:${V.cfg.https_port}/#/violet`;
@@ -704,12 +999,16 @@ async function renderViolet() {
     !V.cfg.config.api_key_set ? h("div", { class: "card errors", style: "margin-bottom:8px" }, "Chưa nhập Gemini API key. Vào trang ", h("a", { href: "#/system" }, "Hệ thống"), " để cài đặt.") : null,
     !secure ? h("div", { class: "card", style: "margin-bottom:8px" }, "Trình duyệt chỉ cho dùng mic trên HTTPS. Mở ",
       h("a", { href: httpsUrl }, httpsUrl), " (lần đầu bấm \"Nâng cao → Vẫn truy cập\" để chấp nhận chứng chỉ tự ký). Ở trang này bạn vẫn gõ chữ được.") : null,
-    chat,
-    h("div", { class: "row violet-bar" }, mic, input, h("button", { onclick: send, disabled: V.busy }, "Gửi"),
-      h("label", { class: "small" }, h("input", { type: "checkbox", checked: V.speak, onchange: (e) => {
-        V.speak = e.target.checked; try { localStorage.setItem("violet_speak", V.speak ? "1" : "0"); } catch (x) { /* ignore */ } } }), " đọc"),
-      h("button", { onclick: () => { V.msgs = []; V.session = null; renderViolet(); } }, "Mới")),
-    V.rec ? h("p", { class: "muted small" }, "Đang ghi âm… bấm ■ để gửi (tối đa 30 giây).") : null].filter(Boolean));
+    h("div", { class: KIOSK ? "violet-layout kiosk" : "violet-layout" },
+      KIOSK ? null : houseEl(),
+      h("div", { class: "violet-chat" }, ...[
+        chat,
+        h("div", { class: "row violet-bar" }, mic, input, h("button", { onclick: send, disabled: V.busy }, "Gửi"),
+          h("label", { class: "small" }, h("input", { type: "checkbox", checked: V.speak, onchange: (e) => {
+            V.speak = e.target.checked; try { localStorage.setItem("violet_speak", V.speak ? "1" : "0"); } catch (x) { /* ignore */ } } }), " đọc"),
+          h("button", { onclick: () => { V.msgs = []; V.session = null; renderViolet(); } }, "Mới")),
+        V.rec ? h("p", { class: "muted small" }, "Đang ghi âm… bấm ■ để gửi (tối đa 30 giây).") : null].filter(Boolean)))].filter(Boolean));
+  if (H3.view) H3.view.resume();
   chat.scrollTop = chat.scrollHeight;
   if (!V.busy && !V.rec) input.focus({ preventScroll: true });
 }
@@ -758,6 +1057,7 @@ function assistantCard(a) {
 
 // ------------------------------------------------------------------ boot
 (async function boot() {
+  mountThemeSwitch();
   const st = await (await fetch("/api/auth/status")).json();
   if (!st.user) { renderLogin(); return; }
   S.user = st.user;

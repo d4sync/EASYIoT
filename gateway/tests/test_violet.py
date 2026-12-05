@@ -275,3 +275,23 @@ def test_config_api_accepts_fallback_fields(tmp_path):
     finally:
         gw.store.close()
         gw.db.close()
+
+
+def test_static_ui_is_revalidated(tmp_path):
+    """A new deployment must show up at once: UI files carry Cache-Control: no-cache (304 if same)."""
+    from fastapi.testclient import TestClient
+
+    from easyiot.api.app import create_app
+
+    gw = make_gateway(tmp_path)  # not started: static files need no running loop
+    try:
+        c = TestClient(create_app(gw), client=("127.0.0.1", 5000))
+        r = c.get("/static/house3d.js")
+        assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+        assert "spotlight(items)" in r.text  # the Violet 3D spotlight entry point app.js calls
+        again = c.get("/static/house3d.js", headers={"If-None-Match": r.headers["etag"]})
+        assert again.status_code == 304 and again.headers["cache-control"] == "no-cache"
+        assert c.get("/").headers["cache-control"] == "no-cache"
+    finally:
+        gw.store.close()
+        gw.db.close()

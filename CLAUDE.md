@@ -33,10 +33,23 @@ Node pair với gateway bằng cách **người dùng nhập MAC** trên Web UI.
 11. **Tài nguyên Pi Zero 2W có hạn** (512 MB RAM): không thêm dependency nặng, không dùng framework JS cần bước build, UI không được tải từ CDN (vendored vào repo).
 12. Không commit khoá, mật khẩu, file `*.db`, dữ liệu archive/export.
 
-## Trạng thái hiện tại (cập nhật 2026-12-01)
-- **Đã code:** M0–M5 phía gateway (giao thức, pairing, DATA/ACK không mất dữ liệu, lệnh, config sync, lưu trữ 3 tầng, web UI, auth, hook LLM, simulator). Firmware bridge + node đầy đủ tính năng v1 (trừ RS485). **Bridge đã chạy trên Pi** (MAC 10:20:BA:06:17:90). **Một node thật** (MAC 80:B5:4E:DF:FB:9C, cắm COM9 máy dev) **đã pair và gửi dữ liệu 1 s ổn định**. Channel thật, CMD, CFG trên phần cứng chưa thử (HIL bước 4+).
-- **Đọc ngay:** [docs/DEV_GUIDE.md](docs/DEV_GUIDE.md) (kiến trúc như đã code, công thức mở rộng, §7 danh sách việc dở/rủi ro), [docs/hil-checklist.md](docs/hil-checklist.md).
-- Pi dev: `192.168.137.130` (Debian 13 trixie, Python 3.13, labwc). Gateway cài ở `/opt/easyiot`, service `easyiotd`, demo `easyiot-sim` (cổng 8081). Lưu ý: `/dev/ttyACM0` trên Pi là một Raspberry Pi Pico, **không phải** bridge.
+## Trạng thái hiện tại (cập nhật 2026-12-03)
+- **Đã code:** M0–M5 phía gateway (giao thức, pairing, DATA/ACK không mất dữ liệu, lệnh, config sync, lưu trữ 3 tầng, web UI, auth, hook LLM, simulator). Firmware bridge và node đủ tính năng v1 (trừ RS485). Bật/tắt, config sync và DHT20 đã chạy trên phần cứng thật.
+- **Phần cứng (2026-12-03):**
+  - **Bridge trên Pi đã được thay** bằng con MAC `A4:CB:8F:F1:32:30` (`/dev/ttyACM1`). Con cũ `10:20:BA:06:17:90` không còn trên Pi.
+  - Node **"phòng tắm"** (MAC `28:84:85:83:B2:1C`, fw 0.1.1) đang online, có đèn, quạt, DHT20 và cảm biến ẩm đất loại điện trở ở GPIO2 (chưa hiệu chuẩn).
+  - 3 node cũ đang **offline**. Nghi do lỗi firmware: node ở `CONNECTING` không bao giờ chuyển sang dò lại bridge (DEV_GUIDE §7 mục 12, chưa sửa).
+- **Web mới (chưa commit; đã triển khai lên Pi 2026-12-05):**
+  - Mô hình **nhà 3D** ở tab Violet (Three.js vendored, **chủ dự án đã duyệt 2026-12-05**, ngoại lệ của quy tắc 11).
+  - Giao diện **hologram** (mặc định) kèm âm thanh, và giao diện **blueprint** (bản vẽ kỹ thuật 3D, cùng cách tương tác). Chọn bằng nút **Holo / Blueprint** ở thanh trên cùng; giao diện thường chỉ còn qua `?theme=classic`; kiosk luôn dùng giao diện thường.
+  - Node có khu vực `garden` được vẽ thành **khu vườn** (cây, bonsai, máy bơm hiện thành bộ tưới). Hai gateway giả lập 8091/8092 có node thứ 4 "Vườn".
+  - **Nhà nhiều tầng** đọc từ khu vực (`floor` = trệt, `floor1` = lầu 1…), **không sửa gateway**. Chế độ sắp xếp theo từng tầng: tay nắm đổi kích thước, hít cạnh, phím mũi tên, Ctrl+Z. Giả lập: Phòng ngủ có khu vực `floor1`.
+  - Kiosk trên Pi dùng `?kiosk=1` nên không tải 3D.
+  - Chi tiết ở DEV_GUIDE §5.5–5.7; kiểm tra UI bằng `gateway/tools/ui_shots.py`.
+- **Violet (chưa commit, chưa lên Pi):** mô tả thiết bị theo phòng (tên node) + tầng (đọc từ khu vực), `llm.place()`. Quy tắc đọc tầng có ở **hai nơi** (`house3d.js` `floorOf` và `llm.floor_of`), phải giữ khớp nhau.
+- **Đọc ngay:** [docs/HISTORY.md](docs/HISTORY.md) (nhật ký các phiên: quyết định đã chốt, trạng thái phần cứng, bài học, việc dở, **câu hỏi đang chờ chủ dự án trả lời**), [docs/DEV_GUIDE.md](docs/DEV_GUIDE.md) (kiến trúc như đã code, công thức mở rộng, §7 danh sách việc dở và rủi ro), [docs/hil-checklist.md](docs/hil-checklist.md).
+- Pi dev: `192.168.137.130` (Debian 13 trixie, Python 3.13, labwc). Gateway cài ở `/opt/easyiot`, service `easyiotd`, demo `easyiot-sim` (cổng 8081). Lưu ý: `/dev/ttyACM0` trên Pi là một Raspberry Pi Pico, **không phải** bridge. SSH user `pi` dùng mật khẩu (hỏi chủ dự án, không ghi vào repo).
+- **Shader WebGL:** luôn kẹp đối số của `pow()` và mẫu số. Một điểm ảnh NaN sẽ bị bloom bôi đen cả màn hình (lỗi chỉ xuất hiện trên GPU thật, không tái hiện được trong Chrome headless).
 
 ## Cấu trúc repo
 ```
@@ -45,8 +58,11 @@ protocol/            messages.json, channel_types.json, gpio_rules.json  ← ngu
 firmware_bridge/     PlatformIO: ESP32-S3 bridge (src/main.cpp, src/cobs.h, boards/easyiot_s3_n16r8.json)
 firmware_node/       PlatformIO: node (src/link.cpp giao thức, channels.cpp, recbuf.cpp, crypto.cpp...;
                      scripts/gen_headers.py sinh src/gen/protocol_gen.h từ protocol/*.json)
-gateway/             Python package `easyiot` + tests/ + deploy/ (install.sh, systemd, udev, kiosk)
-docs/                HUONG_DAN_SU_DUNG.md (người dùng), DEV_GUIDE.md (dev/agent), hil-checklist.md
+gateway/             Python package `easyiot` + tests/ + deploy/ (install.sh, systemd, udev, kiosk) + tools/ (ui_shots.py)
+  easyiot/web/       app.js, style.css, index.html; house3d.js (3D tab Violet), holo.css (giao diện holo),
+                     blueprint.css (giao diện blueprint, nạp sau holo.css),
+                     vendor/three/ (Three.js r170 + addons, vendored)
+docs/                HUONG_DAN_SU_DUNG.md (người dùng), DEV_GUIDE.md (dev/agent), HISTORY.md (nhật ký), hil-checklist.md
 ```
 
 ## Lệnh thường dùng

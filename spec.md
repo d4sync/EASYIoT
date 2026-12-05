@@ -561,7 +561,7 @@ Dự phòng khi mạch không có nút: gửi lệnh `factory-reset` qua USB ser
 | `easyiot.sim` | Bridge giả + node ảo (§14.2) |
 
 ### 10.3 EventBus: các sự kiện chuẩn
-`node.online`, `node.offline`, `node.boot`, `node.paired`, `node.removed`, `node.config_status`, `telemetry` (lô metric), `state.changed` (entity, cũ → mới, `source`), `command.sent` / `command.result`, `bridge.status`, `pairing.seen`.
+`node.online`, `node.offline`, `node.boot`, `node.paired`, `node.removed`, `node.config_status`, `telemetry` (lô metric), `state.changed` (entity, cũ → mới, `source`), `command.sent` / `command.result`, `bridge.status`, `pairing.seen`, `house.layout` (bố cục nhà 3D vừa được lưu: `updated_at`, `client`).
 WebSocket `/api/ws` phát lại các sự kiện này cho UI. Sau này MQTT uplink và voice cũng nghe qua đây.
 
 ### 10.4 ControlService (cổng điều khiển duy nhất)
@@ -688,6 +688,7 @@ Pi không có RTC. Nếu chưa đồng bộ NTP (khởi động mà không có I
 ### 12.1 Nguyên tắc UI
 - Phục vụ bởi chính `easyiotd` tại `http://<pi>:8080`. Màn hình gắn Pi mở Chromium `--kiosk http://localhost:8080`.
 - HTML + CSS + **JS thuần**, biểu đồ vẽ bằng canvas tự viết (không thư viện ngoài, không CDN, vì LAN có thể mất Internet). Không có bước build.
+  - *Chốt với chủ dự án 2026-12-05 (duyệt Three.js vendored, ngoại lệ của nguyên tắc trên):* tab Violet có **mô hình nhà 3D** dùng Three.js r170 **vendored** (`web/vendor/three/`, khoảng 889 KB, không CDN, không bước build). Thư viện chỉ tải khi mở tab Violet và **không tải trên kiosk của Pi** (`?kiosk=1`), vì thiết bị xem tự render. Giao diện mặc định là **holo**; nút ở thanh trên cùng cho chọn **Holo / Blueprint** (cùng cách tương tác, khác phong cách hình ảnh), lựa chọn nhớ theo từng trình duyệt. Giao diện thường chỉ mở bằng `?theme=classic`; kiosk của Pi luôn dùng giao diện thường và không có nút đổi (chốt 2026-12-05). Node có khu vực `garden` được vẽ thành **khu vườn** (mảnh đất chữ nhật, không tường); máy bơm của node đó hiện thành bộ tưới và chỉ phun khi node xác nhận đang bật (chốt với chủ dự án 2026-12-03). Nhà nhiều tầng: tầng cũng đọc từ khu vực, `floor` hoặc không ghi là tầng trệt, `floor1` là lầu 1, `floor2` là lầu 2…; gateway không lưu thêm trường nào (chốt 2026-12-03). Khi Violet điều khiển thiết bị theo yêu cầu của người dùng trên trình duyệt đó, mô hình 3D (holo/blueprint) bay tới thiết bị và ghi kết quả **đã được node xác nhận** (hoặc thất bại, hoặc chờ xác nhận), rồi trở về góc nhìn cũ (chốt 2026-12-05). Mô hình 3D tuân thủ quy tắc không có trạng thái ảo ở dưới. Xem DEV_GUIDE §5.5–5.7.
 - Giao diện **tiếng Việt**, responsive (dùng được trên điện thoại).
 - Auth: đăng nhập bằng một tài khoản admin (tạo lúc cài đặt), session cookie. Truy cập từ `localhost` được miễn nếu `trust_localhost=true`. Nhiều user/phân quyền `[MỞ]`.
 - **Không có trạng thái "ảo"**:
@@ -723,6 +724,8 @@ GET    /metrics                     GET /history?metric=KEY&from=&to=&agg=raw|1m
 GET    /gaps?node=&from=&to=
 GET    /export/csv?metric=&from=&to=   # dữ liệu thô: đọc từ SQLite nóng + Parquet
 GET    /system                      PUT /system/bridges/{id} {rf_channel, long_range}
+GET    /house/layout                PUT /house/layout {land:{w,d}, rooms:{<MAC>:{x,z,w,d,f}}, client}
+                                    # bố cục nhà 3D dùng chung, lưu config.db (settings), lưu sau thắng
 WS     /ws                          # luồng sự kiện §10.3
 ```
 Mọi lệnh từ UI đi qua `ControlService` với `source="ui"`.
@@ -833,6 +836,7 @@ Checklist trong `docs/hil-checklist.md` (tạo ở M2): pair, tắt/bật bridge
 10. **MQTT/server**: topic, payload, nền tảng (chủ dự án sẽ mô tả sau).
 11. **OTA** cho node: có cần không, ưu tiên thế nào?
 12. **Thiết bị Modbus** (khi làm RS485).
+13. **Mô hình nhà 3D:** *đã chốt 2026-12-05:* chấp nhận Three.js vendored (ngoại lệ của §12.1 và quy tắc 11 trong CLAUDE.md); giữ cả `holo` và `blueprint`, chọn bằng nút, mặc định holo. Bố cục nhà (khu đất + phòng) **lưu trên gateway** (chốt 2026-12-05): mọi trình duyệt dùng chung, đồng bộ trực tiếp qua `house.layout`, lưu sau thắng; tùy chọn hiển thị vẫn lưu riêng từng trình duyệt.
 
 **Giả định đang dùng `[GIẢ ĐỊNH]`** (đổi được):
 - Pi OS Bookworm **64-bit** (cần cho wheel `pyarrow`/`cryptography`).
