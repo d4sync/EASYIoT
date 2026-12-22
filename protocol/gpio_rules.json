@@ -1,0 +1,15 @@
+{
+  "chip": "esp32s3-n16r8",
+  "source": "ESP32-S3-WROOM-1 datasheet: GPIO26-32 SPI flash, GPIO33-37 octal PSRAM (R8), GPIO19/20 USB, GPIO43/44 UART0, GPIO0/3/45/46 strapping. ADC2 is unusable while Wi-Fi/ESP-NOW is active.",
+  "forbidden": [0, 3, 19, 20, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 43, 44, 45, 46],
+  "allowed": [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 38, 39, 40, 41, 42, 47, 48],
+  "adc1": [1, 2, 4, 5, 6, 7, 8, 9, 10],
+  "limits": {
+    "ledc": 8,
+    "i2c": 2,
+    "uart": 2,
+    "channels": 32,
+    "config_bytes": 4096
+  },
+  "notes": "Pins used by the node build for STATUS_LED_PIN / RESET_BTN_PIN are reported by the node in HELLO.rsv and excluded at runtime."
+}

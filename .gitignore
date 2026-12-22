@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# gateway runtime data (databases, archive, backups) — never commit
+data/
+*.db
+*.db-wal
+*.db-shm
+archive/
+
+# lab material with a real CoreIOT access token and personal info — keep local
+server_example/
+
+# PlatformIO
+.pio/
+.vscode/.browse*
+firmware_node/src/gen/

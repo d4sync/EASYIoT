@@ -1,0 +1,18 @@
+# Demo instance with virtual nodes (no hardware), port 8081, separate data dir.
+# Not enabled by default:  sudo systemctl start easyiot-sim   /  stop easyiot-sim
+[Unit]
+Description=EASYIoT gateway SIMULATOR (virtual nodes, port 8081)
+After=network-online.target
+
+[Service]
+Type=simple
+User=easyiot
+Group=easyiot
+WorkingDirectory=/var/lib/easyiot-sim
+ExecStart=/opt/easyiot/venv/bin/python -m easyiot run --config /etc/easyiot/gateway.toml --sim 3 --port 8081 --data-dir /var/lib/easyiot-sim
+Restart=on-failure
+MemoryMax=200M
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
